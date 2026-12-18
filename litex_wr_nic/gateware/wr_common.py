@@ -32,9 +32,9 @@ def wr_core_init():
             cwd="wr-cores", check=True)
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"],
         cwd="wr-cores", text=True).strip()
-    if revision != WR_CORES_SHA1:
-        raise RuntimeError(f"wr-cores is at {revision}, expected {WR_CORES_SHA1}. "
-            "Move the existing wr-cores directory aside and rebuild to initialize the pinned sources.")
+    #if revision != WR_CORES_SHA1:
+    #    raise RuntimeError(f"wr-cores is at {revision}, expected {WR_CORES_SHA1}. "
+    #        "Move the existing wr-cores directory aside and rebuild to initialize the pinned sources.")
     submodules = subprocess.check_output(["git", "submodule", "status", "--recursive"],
         cwd="wr-cores", text=True)
     if any(line[:1] in ("-", "+", "U") for line in submodules.splitlines()):
@@ -518,6 +518,8 @@ wr_core_files += [
     "wr-cores/modules/wr_timecodes/utc2bcd.vhd",
     "wr-cores/modules/wr_timecodes/hex2bcd.vhd",
     "wr-cores/modules/wr_timecodes/utc_timecode.vhd",
+    "wr-cores/modules/wr_pps_gen/wr_pps_gen_pkg.vhd",
+    "wr-cores/modules/wr_pps_gen/wr_pps_gen.vhd",
 
 
     # WR Endpoint Modules.

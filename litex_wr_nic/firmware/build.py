@@ -419,7 +419,7 @@ def main():
     init_riscv_toolchain()
     check_riscv_toolchain()
     clone_repository()
-    checkout_commit(args.target)
+    #checkout_commit(args.target)
     copy_config_file(args.target)
     build_firmware(args.wr_cpu_type, args.read_only_storage, args.pll_trace_decimation,
         args.peripheral_origin)

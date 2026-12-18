@@ -21,6 +21,7 @@ use work.endpoint_pkg.all;
 use work.streamers_pkg.all;
 use work.wr_xilinx_pkg.all;
 use work.wr_board_pkg.all;
+use work.wr_pps_gen_pkg.all;
 
 entity xwrc_board_litex_wr_nic_wrapper is
   generic(
@@ -182,6 +183,9 @@ entity xwrc_board_litex_wr_nic_wrapper is
     tm_dac_wr_o          : out std_logic_vector(g_aux_clks-1 downto 0);
     tm_clk_aux_lock_en_i : in  std_logic_vector(g_aux_clks-1 downto 0);
     tm_clk_aux_locked_o  : out std_logic_vector(g_aux_clks-1 downto 0);
+    clk_aux_i            : in  std_logic_vector(g_aux_clks-1 downto 0) := (others => '0'); -- aux clock feedback
+    locksweep_phase_i    : in t_locksweep_phase_array(g_aux_clks downto 0) := (others => (others => '0'));
+    locksweep_stat_i     : in std_logic_vector(g_aux_clks downto 0) := (others => '0');
 
     -- External Tx Timestamping I/F
     timestamps_o         : out t_txtsu_timestamp;
@@ -388,6 +392,9 @@ begin
       tm_dac_wr_o          => tm_dac_wr_o,
       tm_clk_aux_lock_en_i => tm_clk_aux_lock_en_i,
       tm_clk_aux_locked_o  => tm_clk_aux_locked_o,
+      clk_aux_i            => clk_aux_i,
+      locksweep_stat_i     => locksweep_stat_i,
+      locksweep_phase_i    => locksweep_phase_i,
       timestamps_o         => timestamps_o,
       timestamps_ack_i     => timestamps_ack_i,
       fc_tx_pause_req_i    => fc_tx_pause_req_i,

@@ -184,6 +184,8 @@ class WhiteRabbitCore(LiteXModule):
         self.tm_time_valid   = Signal()
         self.tm_seconds      = Signal(40)
         self.tm_cycles       = Signal(28)
+        self.main_locksweep_phase = Signal(16)
+        self.main_locksweep_stat = Signal()
 
         self.wr_time = WRApplicationTime(
             seconds        = self.tm_seconds,
@@ -360,7 +362,7 @@ class WhiteRabbitCore(LiteXModule):
 
         # White Rabbit Core Instance.
         # ---------------------------
-        params = dict(
+        self.params = dict(
             # Parameters.
             p_g_dpram_initf               = os.path.abspath(cpu_firmware),
             p_g_dpram_size                = 131072//4,
@@ -470,10 +472,12 @@ class WhiteRabbitCore(LiteXModule):
             o_tm_time_valid_o     = self.tm_time_valid,
             o_tm_tai_o            = self.tm_seconds,
             o_tm_cycles_o         = self.tm_cycles,
+            i_locksweep_phase_i   = self.main_locksweep_phase,
+            i_locksweep_stat_i    = self.main_locksweep_stat,
         )
 
         if phy is None:
-            params.update(
+            self.params.update(
                 # TX Phase Interpolator (GTP only).
                 i_txpippmen_i       = int(with_txpi),
                 i_txpippmstepsize_i = self.txpippmstepsize if with_txpi else 0,
@@ -526,7 +530,6 @@ class WhiteRabbitCore(LiteXModule):
                 o_spi_mosi_o          = Open() if flash_pads is None else wr_flash_mosi,
                 i_spi_miso_i          = 0      if flash_pads is None else flash_pads.miso,
             )
-            self.specials += Instance("xwrc_board_litex_wr_nic_wrapper", **params)
         else:
             self.comb += [
                 self.cd_wr_sys.clk.eq(ClockSignal("sys")),
@@ -536,10 +539,10 @@ class WhiteRabbitCore(LiteXModule):
             self.specials += AsyncResetSynchronizer(self.cd_wr,
                 ResetSignal("sys") | ~phy.pll_lock)
             for name in ("p_g_dac_bits", "i_pps_ext_i"):
-                params.pop(name)
+                self.params.pop(name)
             for name in ("g_external_cpu_memory", "g_external_cpu", "g_softpll_enable_debugger"):
-                params["p_" + name] = "true" if params["p_" + name] else "false"
-            params.update(
+                self.params["p_" + name] = "true" if self.params["p_" + name] else "false"
+            self.params.update(
                 # Clocks/resets.
                 i_clk_sys_i  = ClockSignal("wr_sys"),
                 i_clk_ref_i  = ClockSignal("wr"),
@@ -568,9 +571,59 @@ class WhiteRabbitCore(LiteXModule):
                 o_phy_tx_k_o           = phy.tx_k,
                 o_phy_sfp_tx_disable_o = Open() if sfp_disable_pads is None else sfp_disable_pads,
             )
-            self._phy_params = params
+            self._phy_params = self.params
+
+    def add_aux_clock(self,
+                      frequency,
+                      clk_fb,
+                      clk_fb62m5,
+                      dac_aux_load,
+                      dac_aux_data,
+                      with_locksweep=True,
+                      lock_en=True,
+                      locked=Signal(),
+                      ):
+        from litex_wr_nic.gateware.auxclk_phase_sampler import AuxClkPhaseSampler
+
+        locksweep_phase = Signal(16)
+
+        if with_locksweep:
+            phase_sampler = ClockDomainsRenamer('wr')(AuxClkPhaseSampler(frequency))
+            self.submodules += phase_sampler
+            self.comb += [
+                    phase_sampler.aux_clk.eq(clk_fb),
+                    phase_sampler.csync_pps.eq(self.pps_out_pulse),
+                    locksweep_phase.eq(phase_sampler.locksweep_phase),
+                    ]
+
+        i = 0 # aux clk index
+        if 'p_g_aux_clks' in self.params.keys():
+            i = self.params['p_g_aux_clks']
+            self.params['p_g_aux_clks'] = i + 1
+        else :
+            self.params['p_g_aux_clks'] = 1
+
+        if i != 0:
+            self.comb += dac_aux_data.eq(self.params['o_tm_dac_value_o'])
+            clk_fb62m5      = Cat(self.params['i_clk_aux_i'], clk_fb62m5)
+            dac_aux_load    = Cat(self.params['o_tm_dac_wr_o'], dac_aux_load)
+            lock_en         = Cat(self.params['i_tm_clk_aux_lock_en_i'], lock_en)
+            locked          = Cat(self.params['o_tm_clk_aux_locked_o'], locked)
+        else :
+            self.params['o_tm_dac_value_o'] = dac_aux_data
+        locksweep_phase = Cat(self.params['i_locksweep_phase_i'], locksweep_phase)
+
+        self.params.update(
+                i_clk_aux_i            = clk_fb62m5,
+                o_tm_dac_wr_o          = dac_aux_load,
+                i_tm_clk_aux_lock_en_i = lock_en,
+                o_tm_clk_aux_locked_o  = locked,
+                i_locksweep_phase_i    = locksweep_phase,
+                )
 
     def do_finalize(self):
+        self.specials += Instance("xwrc_board_litex_wr_nic_wrapper", **self.params)
+        
         if self._with_external_phy:
             from litex.build.vhd2v_converter import VHD2VConverter
             from litex_wr_nic.gateware.wr_phy import phy8_sources
